@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bolt torque calculator</title>
+<title>Bolt calculator</title>
 <style>
 :root{--bg:#e8ebed;--panel:#f6f7f8;--ink:#1a2a31;--mute:#56676f;--line:#c2cbd0;--acc:#2a6a92;--accfg:#fff;--warn:#a83f23;--track:#d3d9dc;--card:#1d2b32;--cardfg:#eef3f5;--brass:#e6b85c;color-scheme:light;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -33,6 +33,9 @@ h1{font-size:1.5rem;margin:1rem 0 .15rem;letter-spacing:-.01em}
 .ticks{position:relative;height:1.1rem;font-size:.72rem;opacity:.7}
 .ticks span{position:absolute;transform:translateX(-50%)}
 .pl{font-size:.85rem;opacity:.9;margin-top:.25rem}
+.mode{font-size:1.7rem;line-height:1.15;font-weight:700;color:var(--brass)}
+.mode.bad{color:#e5694b}
+.tabs{margin:.2rem 0 .1rem}
 .grp{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:.85rem .9rem 1rem;margin-top:.8rem}
 h2{font-size:1rem;margin:0 0 .6rem}
 .seg{display:flex;gap:4px;padding:3px;border-radius:10px;background:var(--track)}
@@ -54,16 +57,30 @@ dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 </head>
 <body>
 <main>
-<h1>Bolt torque calculator</h1>
-<p class="sub">Based on Machinery&rsquo;s Handbook, 31st edition, pp.&nbsp;1653&ndash;1666 and 1768.</p>
+<h1>Bolt calculator</h1>
+<p class="sub">Based on Machinery&rsquo;s Handbook, 31st edition, pp.&nbsp;1653&ndash;1669 and 1768.</p>
+<div class="seg tabs" id="s-tab" role="group" aria-label="Calculator"></div>
 
-<div class="res"><section class="card" aria-live="polite">
+<div class="res"><section class="card" id="c-t" aria-live="polite">
 <div class="lab">Tightening torque</div>
 <div class="big"><span id="val">&mdash;</span><span id="unit"></span></div>
+<div class="pl" id="rng"></div>
 <div class="seg" id="s-u" role="group" aria-label="Torque unit"></div>
 <div class="bar"><i id="fill"></i><b style="left:75%"></b><b style="left:90%"></b></div>
 <div class="ticks"><span style="left:75%">75%</span><span style="left:90%;transform:translateX(-100%)">90%</span><span style="right:0;transform:none">100%</span></div>
 <div class="pl" id="pl"></div>
+</section>
+<section class="card" id="c-x" hidden aria-live="polite">
+<div class="lab">Bolt breaks before threads tear out?</div>
+<div class="big"><span class="mode" id="xmode">&mdash;</span></div>
+<div class="pl" id="xl1"></div>
+<div class="pl" id="xl2"></div>
+</section>
+<section class="card" id="c-b" hidden aria-live="polite">
+<div class="lab">Lowest factor of safety</div>
+<div class="big"><span class="mode" id="bfs">&mdash;</span></div>
+<div class="pl" id="bl1"></div>
+<div class="pl" id="bl2"></div>
 </section></div>
 
 <section class="grp">
@@ -74,6 +91,7 @@ dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 <p class="hint" id="info"></p>
 </section>
 
+<div id="p-t">
 <section class="grp">
 <h2>Preload</h2>
 <div class="seg" id="s-pre" role="group" aria-label="Preload level"></div>
@@ -98,28 +116,67 @@ dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 <dl id="det"></dl>
 <p class="hint" id="chk" hidden></p>
 <p class="warn" id="warn"></p>
-<p class="foot">Estimates only. A torque wrench does not measure bolt tension accurately; friction depends on finish, lubrication and reuse (Handbook, p.&nbsp;1653). Use the fastener manufacturer&rsquo;s values for critical joints.</p>
+</div>
+<div id="p-x" hidden>
+<section class="grp">
+<h2>Joint</h2>
+<label>Tapped material (parent)<select id="jm"></select></label>
+<label id="l-ins">Insert<select id="ins"></select></label>
+<label id="l-im" hidden>Insert material<select id="im"></select></label>
+<label id="l-il" hidden>Insert length<select id="il"></select></label>
+<p class="hint" id="iinfo"></p>
+<label id="l-ju" hidden>Tensile strength in <span id="juu"></span><input id="ju" type="number" inputmode="decimal" min="0" step="any"></label>
+<label>Bolt engagement length in <span id="leu"></span> (blank = <span id="ledef">1 &times; d</span>)<input id="le" type="number" inputmode="decimal" min="0" step="any"></label>
+<p class="hint" id="jinfo"></p>
+<p class="hint">TRUE means the bolt breaks before any set of threads strips (bolt, insert or parent), so the joint fails by bolt breakage and not by tear-out.</p>
+<p class="hint">Handbook method (pp.&nbsp;1668&ndash;1669): shear strength is taken as half the tensile strength, thread limits are Unified 2A/2B or metric 6g/6H, and the load is static tension. Insert keys and flexibility are not credited, and bottomed holes and plate edge tear-out are not covered.</p>
+</section>
+<dl id="detx"></dl>
+<p class="warn" id="warnx"></p>
+</div>
+<div id="p-b" hidden>
+<section class="grp">
+<h2>Analysis loads</h2>
+<p class="hint">External loads from the analysis, without preload. Tension is positive. <span id="bunits"></span></p>
+<label>Axial force<input id="bP" type="number" inputmode="decimal" step="any"></label>
+<div class="two"><label>Shear 1<input id="bV1" type="number" inputmode="decimal" step="any"></label><label>Shear 2<input id="bV2" type="number" inputmode="decimal" step="any"></label></div>
+<div class="two"><label>Moment 1<input id="bM1" type="number" inputmode="decimal" step="any"></label><label>Moment 2<input id="bM2" type="number" inputmode="decimal" step="any"></label></div>
+<label>Torque (optional)<input id="bT" type="number" inputmode="decimal" step="any"></label>
+<div class="two"><label>Load factor<input id="bLF" type="number" inputmode="decimal" step="any"></label><label>Joint load share, &phi; (blank = 1)<input id="bPhi" type="number" inputmode="decimal" step="any"></label></div>
+<label>Shear plane<select id="bpl"><option value="t">In the threads</option><option value="s">In the shank</option></select></label>
+<label>Preload override in <span id="bfiu"></span> (blank = Torque tab setting)<input id="bFi" type="number" inputmode="decimal" step="any"></label>
+<p class="hint">Axial stress and bending are taken at the thread root. The bolt carries all the shear. The load factor multiplies the analysis loads, not the preload. High preload (+5% torque) is used for stress and low preload (&minus;5%) for separation. Thread strip uses the Tear-out tab settings.</p>
+<p class="hint" id="binfo"></p>
+</section>
+<dl id="detb"></dl>
+<p class="warn" id="warnb"></p>
+</div>
+<p class="foot">Estimates only. Use the fastener manufacturer&rsquo;s values for critical joints. A torque reading does not measure bolt tension accurately; friction depends on finish, lubrication and reuse (Handbook, p.&nbsp;1653).</p>
 </main>
 
 <script>
 /*CORE*/
 const IN={
-UNC:[["1/4",.25,20],["5/16",.3125,18],["3/8",.375,16],["7/16",.4375,14],["1/2",.5,13],["9/16",.5625,12],["5/8",.625,11],["3/4",.75,10],["7/8",.875,9],["1",1,8],["1-1/8",1.125,7],["1-1/4",1.25,7],["1-3/8",1.375,6],["1-1/2",1.5,6]],
-UNF:[["1/4",.25,28],["5/16",.3125,24],["3/8",.375,24],["7/16",.4375,20],["1/2",.5,20],["9/16",.5625,18],["5/8",.625,18],["3/4",.75,16],["7/8",.875,14],["1",1,12],["1-1/8",1.125,12],["1-1/4",1.25,12],["1-3/8",1.375,12],["1-1/2",1.5,12]]};
+UNC:[["1/4",0.25,20,0.2408,0.2127,0.207,0.2224],["5/16",0.3125,18,0.3026,0.2712,0.265,0.2817],["3/8",0.375,16,0.3643,0.3287,0.321,0.3401],["7/16",0.4375,14,0.4258,0.385,0.376,0.3972],["1/2",0.5,13,0.4876,0.4435,0.434,0.4565],["9/16",0.5625,12,0.5495,0.5016,0.49,0.5152],["5/8",0.625,11,0.6112,0.5588,0.546,0.5732],["3/4",0.75,10,0.7353,0.6773,0.663,0.6927],["7/8",0.875,9,0.8592,0.7946,0.778,0.811],["1",1,8,0.983,0.9101,0.89,0.9276],["1-1/8",1.125,7,1.1064,1.0228,0.998,1.0416],["1-1/4",1.25,7,1.2314,1.1476,1.123,1.1668],["1-3/8",1.375,6,1.3544,1.2563,1.225,1.2771],["1-1/2",1.5,6,1.4794,1.3812,1.35,1.4022]],
+UNF:[["1/4",0.25,28,0.2425,0.2225,0.22,0.2311],["5/16",0.3125,24,0.3042,0.2806,0.277,0.2902],["3/8",0.375,24,0.3667,0.343,0.34,0.3528],["7/16",0.4375,20,0.4281,0.3995,0.395,0.4104],["1/2",0.5,20,0.4906,0.4619,0.457,0.4731],["9/16",0.5625,18,0.5524,0.5205,0.515,0.5323],["5/8",0.625,18,0.6149,0.5828,0.578,0.5949],["3/4",0.75,16,0.7391,0.7029,0.696,0.7159],["7/8",0.875,14,0.8631,0.8216,0.813,0.8356],["1",1,12,0.9868,0.9382,0.928,0.9535],["1-1/8",1.125,12,1.1118,1.0631,1.053,1.0787],["1-1/4",1.25,12,1.2368,1.1879,1.178,1.2039],["1-3/8",1.375,12,1.3617,1.3127,1.303,1.3291],["1-1/2",1.5,12,1.4867,1.4376,1.428,1.4542]]};
+/* Limits (in or mm): [Ds min, Es min, Kn max, En max] = external major min, external pitch min, internal minor max, internal pitch max. Unified 2A/2B: Handbook Table 3, p. 1951 on; metric 6g/6H: Tables 12-13, pp. 2027-2029. */
 const MT={
-MC:[[5,.8],[6,1],[8,1.25],[10,1.5],[12,1.75],[14,2],[16,2],[18,2.5],[20,2.5],[22,2.5],[24,3],[27,3],[30,3.5],[33,3.5],[36,4]],
-MF:[[8,1],[10,1.25],[12,1.25],[12,1.5],[14,1.5],[16,1.5],[18,1.5],[20,1.5],[22,1.5],[24,2],[27,2],[30,2],[33,2],[36,3]]};
+MC:[[5,0.8,4.826,4.361,4.334,4.605],[6,1,5.794,5.212,5.153,5.500],[8,1.25,7.760,7.042,6.912,7.348],[10,1.5,9.732,8.862,8.676,9.206],[12,1.75,11.701,10.679,10.441,11.063],[14,2,13.682,12.503,12.210,12.913],[16,2,15.682,14.503,14.210,14.913],[18,2.5],[20,2.5,19.623,18.164,17.744,18.600],[22,2.5,21.623,20.164,19.744,20.600],[24,3,23.577,21.803,21.252,22.316],[27,3,26.577,24.803,24.252,25.316],[30,3.5,29.522,27.462,26.771,28.007],[33,3.5],[36,4,35.465,33.118,32.270,33.702]],
+MF:[[8,1,7.794,7.212,7.153,7.500],[10,1.25,9.760,9.042,8.912,9.348],[12,1.25,11.760,11.028,10.912,11.368],[12,1.5,11.732,10.854,10.676,11.216],[14,1.5,13.732,12.854,12.676,13.216],[16,1.5,15.732,14.854,14.676,15.216],[18,1.5,17.732,16.854,16.676,17.216],[20,1.5,19.732,18.854,18.676,19.216],[22,1.5,21.732,20.854,20.676,21.216],[24,2,23.682,22.493,22.210,22.925],[27,2,26.682,25.493,25.210,25.925],[30,2,29.682,28.493,28.210,28.925],[33,2,32.682,31.493,31.210,31.925],[36,3]]};
 /* Steel grades: proof strength p(d) in ksi from the Handbook grade table (p. 1666); emp = [m, b, dmin, dmax] for T = 10^(b + m log d), lb-ft (p. 1654) */
 const gp=(grp,src,a)=>a.map(x=>Object.assign({grp,src},x));
 /* Materials: yield y(d) in ksi, d in inches. Proof strength is taken as 0.85 x yield (Handbook p. 1653). */
 const MAT=[
-{id:"a286",n:"A286, ASTM A453 Gr 660 Class A\u2013C",y:d=>85,src:"ASTM A453, not in the Handbook"},
+{id:"a286",n:"A286, ASTM A453 Gr 660 Class A",y:d=>85,src:"ASTM A453, not in the Handbook"},
 {id:"a286d",n:"A286, ASTM A453 Gr 660 Class D",y:d=>105,src:"ASTM A453, not in the Handbook"},
-{id:"sscw",n:"304/316 stainless, cold-worked (F593 CW)",y:d=>d<=.625?65:45,src:"ASTM F593, not in the Handbook"},
-{id:"ssan",n:"304/316 stainless, annealed",y:d=>35,src:"Handbook Table 12, p. 427"},
+{id:"sscw",n:"18-8 / 316 stainless, cold-worked (F593 CW)",y:d=>d<=.625?65:45,src:"ASTM F593, not in the Handbook"},
+{id:"ssan",n:"18-8 / 316 stainless, annealed",y:d=>35,src:"Handbook Table 12, p. 427"},
 {id:"ss410",n:"410 stainless, hardened, tempered 1000 \u00b0F",y:d=>115,src:"Handbook Table 12, p. 427"},
 {id:"s4140",n:"4140 alloy steel, Q&T 1000 \u00b0F",y:d=>121,src:"Handbook Table 11b, p. 424"},
 {id:"s4340",n:"4340 alloy steel, Q&T 1000 \u00b0F",y:d=>156,src:"Handbook Table 11b, p. 424"},
+{id:"ph900",n:"17-4 PH stainless, H900",y:d=>170,src:"ASTM A564 / AMS 5643 minimums, not in the Handbook"},
+{id:"ph1025",n:"17-4 PH stainless, H1025",y:d=>145,src:"ASTM A564 / AMS 5643 minimums, not in the Handbook"},
+{id:"ph1150",n:"17-4 PH stainless, H1150",y:d=>105,src:"ASTM A564 / AMS 5643 minimums, not in the Handbook"},
 {id:"al6061",n:"Aluminum 6061-T6",y:d=>40,src:"Handbook Table 7b, p. 538"}];
 const G=gp("SAE / ASTM steel grades","Handbook p. 1666",[
 {id:"g1",n:"SAE Grade 1 / ASTM A307",p:d=>33,min:.25,max:1.5,emp:[2.940,2.533,.25,3]},
@@ -131,14 +188,17 @@ const G=gp("SAE / ASTM steel grades","Handbook p. 1666",[
 {id:"a490",n:"ASTM A490, Type 1",p:d=>120,min:.5,max:1.5,emp:[3.092,3.057,.375,1.75]},
 {id:"bc",n:"ASTM A354, Grade BC",p:d=>105,min:.25,max:2.5,emp:[3.046,2.837,.25,.625]}]
 ).concat(MAT.map(m=>({grp:"Materials",id:m.id,n:m.n,src:m.src,mat:1,p:d=>.85*m.y(d),min:.25,max:1.5})));
+const CRES={grp:"Military specification",id:"cres300",n:"300 series CRES, 30 ksi min yield",src:"mil-spec CRES fasteners such as MS35307, MS16996 and MS51957, not in the Handbook. Minimum yield 30 ksi and minimum tensile 80 ksi from NSN and catalog data",mat:1};
+G.push(Object.assign({p:d=>.85*30,min:.25,max:1.5},CRES));
 /* Metric: yield sy(d) in MPa. Steel classes from the Handbook strength-grade table (p. 1768, kgf/mm2); Sp = 0.85 x yield */
 const kg=x=>x*9.80665;
 const MG=gp("ISO property classes (steel)","Handbook p. 1768",[
 {id:"4.6",n:"Class 4.6",sy:d=>kg(24)},{id:"4.8",n:"Class 4.8",sy:d=>kg(32)},{id:"5.8",n:"Class 5.8",sy:d=>kg(40)},
 {id:"8.8",n:"Class 8.8",sy:d=>kg(64)},{id:"10.9",n:"Class 10.9",sy:d=>kg(90)},{id:"12.9",n:"Class 12.9",sy:d=>kg(108)}]
 ).concat(gp("Stainless classes (ISO 3506-1)","ISO 3506-1, not in the Handbook",[
-{id:"A-50",n:"A2/A4-50 stainless",sy:d=>210,mat:1},{id:"A-70",n:"A2/A4-70 stainless",sy:d=>450,mat:1},{id:"A-80",n:"A2/A4-80 stainless",sy:d=>600,mat:1}]
+{id:"A-50",n:"A2/A4-50 stainless (18-8 / 316)",sy:d=>210,mat:1},{id:"A-70",n:"A2/A4-70 stainless (18-8 / 316)",sy:d=>450,mat:1},{id:"A-80",n:"A2/A4-80 stainless (18-8 / 316)",sy:d=>600,mat:1}]
 )).concat(MAT.map(m=>({grp:"Materials",id:m.id,n:m.n,src:m.src,mat:1,sy:d=>m.y(d/25.4)*6.894757})));
+MG.push(Object.assign({sy:d=>30*6.894757},CRES));
 function area(inch,d,P){
   if(inch){const dp=d-.649519*P,dm=d-1.299038*P;return Math.PI/4*Math.pow((dm+dp)/2,2);}
   return .7854*Math.pow(d-.9382*P,2);
@@ -150,24 +210,94 @@ function torque(o){
   const Nm=o.inch?T*.112984829:T/1000;
   return{At,F,T,K:T/(F*o.d),Nm,lbft:Nm*.737562149,lbin:Nm*.737562149*12};
 }
+/* Bolt tensile strength Su(d): ksi for inch, MPa for metric (Handbook p. 1666 grade table; p. 1768 for metric classes) */
+const UTS={g1:d=>60,g2:d=>d<=.75?74:60,g5:d=>d<=1?120:105,g7:d=>133,g8:d=>150,a325:d=>d<=1?120:105,a490:d=>150,bc:d=>125,
+"4.6":d=>kg(40),"4.8":d=>kg(40),"5.8":d=>kg(50),"8.8":d=>kg(80),"10.9":d=>kg(100),"12.9":d=>kg(120),"A-50":d=>500,"A-70":d=>700,"A-80":d=>800};
+/* Material tensile strength in ksi (d in inches): A286 and F593 from the specifications, others from the Handbook tables */
+const MU={a286:d=>130,a286d:d=>130,sscw:d=>d<=.625?100:85,ssan:d=>85,ss410:d=>145,s4140:d=>138,s4340:d=>170,al6061:d=>45,cres300:d=>80,ph900:d=>190,ph1025:d=>155,ph1150:d=>135};
+function boltSu(g,d,inch){if(UTS[g.id])return UTS[g.id](d);const k=MU[g.id](inch?d:d/25.4);return inch?k:k*6.894757;}
+/* Joint (tapped) materials: tensile strength u in ksi */
+const JM=[
+{id:"ci30",n:"Gray cast iron, class 30",u:30,src:"Handbook Table 13, p. 429"},
+{id:"ci40",n:"Gray cast iron, class 40",u:40,src:"Handbook Table 13, p. 429"},
+{id:"al6063",n:"Aluminum 6063-T5",u:27,src:"Handbook Table 7b, p. 538"},
+{id:"al6061j",n:"Aluminum 6061-T6",u:45,src:"Handbook Table 7b, p. 538"},
+{id:"al2024",n:"Aluminum 2024-T4",u:68,src:"Handbook Table 7b, p. 536"},
+{id:"al7075",n:"Aluminum 7075-T6",u:83,src:"Handbook Table 7b, p. 539"},
+{id:"st1020",n:"Steel 1020, as-rolled",u:65,src:"Handbook Table 11a, p. 421"},
+{id:"st1144",n:"Steel 1144, as-rolled",u:102,src:"Handbook Table 11a"},
+{id:"a36",n:"ASTM A36 steel",u:58,src:"ASTM A36 minimum, AISC Manual Table 2-4; not in the Handbook"},
+{id:"a500b",n:"ASTM A500 Grade B tube",u:58,src:"ASTM A500 minimum, AISC Manual Table 2-4; not in the Handbook"},
+{id:"a500c",n:"ASTM A500 Grade C tube",u:62,src:"ASTM A500 minimum, AISC Manual Table 2-4; not in the Handbook"},
+{id:"a572",n:"ASTM A572 Grade 50 / A992",u:65,src:"ASTM A572 and A992 minimum, AISC Manual Table 2-4; not in the Handbook"},
+{id:"a57265",n:"ASTM A572 Grade 65",u:80,src:"ASTM A572 minimum, AISC Manual Table 2-4; not in the Handbook"},
+{id:"a514",n:"ASTM A514 plate, up to 2.5\" thick",u:110,src:"ASTM A514 minimum for plate up to 2.5 inches thick; plate over 2.5 to 6 inches is 100 ksi. Not in the Handbook"},
+{id:"st4140",n:"Steel 4140, Q&T 1000 \u00b0F",u:138,src:"Handbook Table 11b, p. 424"},
+{id:"ss304",n:"18-8 / 316 stainless, annealed",u:85,src:"Handbook Table 12, p. 427"},
+{id:"cu",n:"Custom tensile strength",u:null}];
+/* Handbook Formulas 1-6 (pp. 1668-1669). lim = [Ds min, Es min, Kn max, En max]. Su1 (bolt), Su2 (joint) in psi (inch) or MPa (metric).
+   Shear strength is taken as Su/2, the factor of 2 in Formula 1. */
+function strip(o){
+  const [Ds,Es,Kn,En]=o.lim,n=1/o.P,At=area(o.inch,o.d,o.P);
+  const a=Math.PI*n*Kn*(1/(2*n)+.57735*(Es-Kn)),b=Math.PI*n*Ds*(1/(2*n)+.57735*(Ds-En));
+  const Le1=2*At/a,J=a*o.Su1/(b*o.Su2),Q=Math.max(1,J)*Le1;
+  const As=a*o.Le,An=b*o.Le,Fb=o.Su1*At,Fe=As*o.Su1/2,Fi=An*o.Su2/2;
+  return{At,Le1,J,Q,As,An,Fb,Fe,Fi};
+}
+/* Inserts (inch only). Key-locking MS51830/31/32: bolt size -> [tap thread, installed length in]; sizes and lengths from distributor catalog tables, not the Handbook. */
+const KL={
+UNC:{ms51830:{"1/4-20":["3/8-16",.375],"5/16-18":["7/16-14",.438],"3/8-16":["1/2-13",.5],"7/16-14":["9/16-12",.563],"1/2-13":["5/8-11",.625]},
+ms51831:{"1/4-20":["7/16-14",.375],"5/16-18":["1/2-13",.438],"3/8-16":["9/16-12",.5],"7/16-14":["5/8-11",.625],"1/2-13":["11/16-11",.688],"9/16-12":["13/16-16",.813],"5/8-11":["7/8-14",.875],"3/4-10":["1-1/8-12",1.125],"7/8-9":["1-1/4-12",1.25],"1-8":["1-3/8-12",1.375]},
+ms51832:{"5/16-18":["9/16-12",.438],"3/8-16":["5/8-11",.5],"7/16-14":["11/16-11",.625],"1/2-13":["13/16-16",.688],"9/16-12":["7/8-14",.813],"5/8-11":["1-12",.875],"3/4-10":["1-1/4-12",1.125],"7/8-9":["1-3/8-12",1.25],"1-8":["1-1/2-12",1.375]}},
+UNF:{ms51830:{"1/4-28":["3/8-16",.375],"5/16-24":["7/16-14",.438],"3/8-24":["1/2-13",.5],"7/16-20":["9/16-12",.563],"1/2-20":["5/8-11",.625]},
+ms51831:{"1/4-28":["7/16-14",.375],"5/16-24":["1/2-13",.438],"3/8-24":["9/16-12",.5],"7/16-20":["5/8-11",.625],"1/2-20":["11/16-11",.688],"9/16-18":["13/16-16",.813],"5/8-18":["7/8-14",.875],"3/4-16":["1-1/8-12",1.125],"7/8-14":["1-1/4-12",1.25],"1-12":["1-3/8-12",1.375]},
+ms51832:{"1/4-28":["1/2-13",.375],"5/16-24":["9/16-12",.438],"3/8-24":["5/8-11",.5],"1/2-20":["13/16-16",.688],"9/16-18":["7/8-14",.813],"5/8-18":["1-12",.875]}}};
+/* Limits [Ds min, Es min, Kn max, En max] for tap sizes not in IN. 13/16-16: Handbook Table 3. 11/16-11: not tabulated, computed from the Handbook\u2019s Unified thread formulas (Tables 3 and 4 calculations). */
+const TAPX={"13/16-16":[0.8016,0.7655,0.759,0.7783],"11/16-11":[0.6737,0.6211,0.608,0.6359]};
+/* NAS1130 helical coil: STI tapped hole [Dmin, D2min, D1max, D2max] (ASME B18.29.1 inch series, 2B), used as the coil's outside thread against the parent */
+const COIL={"1/4-20":[.315,.2825,.2704,.2864],"5/16-18":[.3847,.3486,.3342,.3529],"3/8-16":[.4562,.4156,.3987,.4203],"7/16-14":[.5303,.4839,.4639,.489],"1/2-13":[.5999,.5499,.5273,.5554],"9/16-12":[.6708,.6167,.5918,.6225],"5/8-11":[.7431,.6841,.6564,.6903],"3/4-10":[.8799,.8149,.7838,.8216],"7/8-9":[1.0193,.9471,.9119,.9543],"1-8":[1.1624,1.0812,1.0421,1.089],"1-1/8-7":[1.3106,1.2178,1.173,1.2262],"1-1/4-7":[1.4356,1.3428,1.298,1.3514],"1-3/8-6":[1.5915,1.4832,1.431,1.4926],"1-1/2-6":[1.7165,1.6082,1.556,1.6177],
+"1/4-28":[.2964,.2732,.2646,.2765],"5/16-24":[.3666,.3395,.3288,.3433],"3/8-24":[.4291,.402,.391,.4059],"7/16-20":[.5025,.47,.4561,.4744],"1/2-20":[.565,.5325,.5186,.5371],"9/16-18":[.6347,.5986,.5826,.6035],"5/8-18":[.6972,.6611,.6451,.6661],"3/4-16":[.8312,.7906,.772,.7961],"7/8-14":[.9678,.9214,.8994,.9274],"1-12":[1.1083,1.0542,1.0281,1.0608],"1-1/8-12":[1.2333,1.1792,1.1531,1.186],"1-1/4-12":[1.3583,1.3042,1.2781,1.3112],"1-3/8-12":[1.4833,1.4292,1.4031,1.4364],"1-1/2-12":[1.6083,1.5542,1.5281,1.5615]};
+/* Insert body tensile strength in ksi: alloy steel is the catalog's "100,000 psi or greater" rating; 18-8 is the Handbook's annealed 304 tensile (Table 12); A286 is ASTM A453 Gr 660. Coil wire: Handbook p. 1747 minimum, 1035 MPa. */
+const INSM={al:100,ss:85,a286:130},COILSU=150;
+const INSN={ms51830:"MS51830 thin wall",ms51831:"MS51831 standard wall",ms51832:"MS51832 extra-thick wall"};
+function tapOf(lab){
+  const p=lab.split("-"),n=+p.pop(),d=p.map(x=>x.indexOf("/")>0?x.split("/")[0]/x.split("/")[1]:+x).reduce((a,b)=>a+b,0);
+  const row=IN.UNC.concat(IN.UNF).find(r=>r[0]+"-"+r[2]===lab);
+  const lim=row?row.slice(3):TAPX[lab];
+  return lim?{d,P:1/n,lim}:null;
+}
+/* Bolt yield strength in ksi from the Handbook grade table (p. 1666); materials use proof / 0.85, metric classes use sy */
+const YLD={g1:d=>36,g2:d=>d<=.75?57:36,g5:d=>d<=1?92:81,g7:d=>115,g8:d=>130,a325:d=>d<=1?92:81,a490:d=>130,bc:d=>109};
+function boltSy(g,d,inch){return inch?(YLD[g.id]?YLD[g.id](d):g.p(d)/.85):g.sy(d);}
+/* Combined bolt stress. F axial, V shear, M moment, T torque (magnitudes). Axial, bending and torsion at the thread root (tensile stress area);
+   shear at the thread root or the shank. Shear and torsion are added, then von Mises. Interaction uses a shear ultimate of 0.6 Su. */
+function boltLoad(o){
+  const At=area(o.inch,o.d,o.P),ds=Math.sqrt(4*At/Math.PI),As=o.plane==="s"?Math.PI*o.d*o.d/4:At,d3=ds*ds*ds;
+  const sa=o.F/At,sb=o.M/(Math.PI*d3/32),tv=o.V/As,tt=16*o.T/(Math.PI*d3);
+  const sig=sa+sb,tau=tv+tt,vm=Math.sqrt(sig*sig+3*tau*tau);
+  const Rt=sig/o.Su,Rs=tau/(.6*o.Su),R=Math.sqrt(Rt*Rt+Rs*Rs);
+  return{At,As,ds,sa,sb,tv,tt,sig,tau,vm,Rt,Rs,R};
+}
 /*END*/
 
 const $=i=>document.getElementById(i);
-const KS=[["blk","Plain / black, nonplated",.3],["zn","Zinc-plated or mild steel, 1/4\u20131 in.",.2],["lub","Lubricated",.18],["cd","Cadmium-plated",.16],["cu","Custom K",null]];
+const KS=[["blk","Plain / black, nonplated",.3],["zn","Zinc-plated or mild steel, 1/4\"\u20131\"",.2],["lub","Lubricated",.18],["cd","Cadmium-plated",.16],["cu","Custom K",null]];
 const FAMS=[["UNC","UNC"],["UNF","UNF"],["MC","M coarse"],["MF","M fine"]];
-const S={fam:"UNC",grade:"g5",size:"1/2-13",d:.5,pre:"re",pct:"80",fm:"k",kopt:"zn",kc:"0.2",m1:"0.15",m2:"0.15",u:null,ov:""};
+const S={fam:"UNC",grade:"g5",size:"1/2-13",d:.5,pre:"re",pct:"80",fm:"k",kopt:"zn",kc:"0.2",m1:"0.15",m2:"0.15",u:null,ov:"",tab:"t",jm:"al6061j",ju:"",le:"",ins:"none",im:"al",il:"2",bP:"",bV1:"",bV2:"",bM1:"",bM2:"",bT:"",bLF:"1",bPhi:"",bFi:"",bpl:"t"};
 const isIn=()=>S.fam==="UNC"||S.fam==="UNF";
 const eu=()=>S.u||(isIn()?"lbft":"nm");
 const curG=()=>(isIn()?G:MG).find(g=>g.id===S.grade);
-const threads=()=>isIn()?IN[S.fam].map(([nm,d,n])=>({lab:nm+"-"+n,d,P:1/n})):MT[S.fam].map(([d,P])=>({lab:"M"+d+" \u00d7 "+P,d,P}));
+const threads=()=>isIn()?IN[S.fam].map(([nm,d,n,...l])=>({lab:nm+"-"+n,d,P:1/n,lim:l})):MT[S.fam].map(([d,P,...l])=>({lab:"M"+d+" \u00d7 "+P,d,P,lim:l.length?l:null}));
 const ks=x=>+(x/1000).toFixed(2);
 const fmt=x=>x>=100?x.toFixed(0):x>=10?x.toFixed(1):x.toFixed(2);
+const TOL=.05,pc=Math.round(TOL*100);
 
 const SG=[
 ["s-fam",FAMS,"fam",()=>{S.u=null;fillGrade();fillSize();}],
 ["s-pre",[["re","Reusable 75%"],["pe","Permanent 90%"],["cu","Custom"]],"pre"],
 ["s-fm",[["k","Finish (K)"],["mu","Friction (\u03bc)"]],"fm"],
-["s-u",[["lbft","lb-ft"],["lbin","lb-in"],["nm","N\u00b7m"]],"u"]];
+["s-u",[["lbft","lb-ft"],["lbin","lb-in"],["nm","N\u00b7m"]],"u"],
+["s-tab",[["t","Torque"],["x","Tear-out"],["b","Bolt loads"]],"tab"]];
 function drawSegs(){
   SG.forEach(([id,opts,key])=>{
     const cur=key==="u"?eu():S[key];
@@ -201,8 +331,7 @@ function fillSize(){
   $("size").value=S.size;
 }
 
-function update(){
-  drawSegs();
+function updT(){
   $("l-pct").hidden=S.pre!=="cu";
   $("kbox").hidden=S.fm!=="k";
   $("mbox").hidden=S.fm!=="mu";
@@ -224,12 +353,13 @@ function update(){
   if(S.fm==="k"&&!K)ok=false;
   if(S.fm==="mu"&&!(m1&&m2))ok=false;
   if(!ok){
-    $("val").textContent="\u2014";$("unit").textContent="";$("fill").style.width="0";$("pl").textContent="Enter valid numbers to see a result.";
+    $("val").textContent="\u2014";$("unit").textContent="";$("rng").textContent="";$("fill").style.width="0";$("pl").textContent="Enter valid numbers to see a result.";
     $("det").innerHTML="";$("warn").textContent="";$("chk").hidden=true;return;
   }
   const r=torque({inch,d:t.d,P:t.P,Sp,frac,mode:S.fm,K,m1,m2});
   const u=eu(),vals={lbft:["lb-ft",r.lbft],lbin:["lb-in",r.lbin],nm:["N\u00b7m",r.Nm]};
   $("val").textContent=fmt(vals[u][1]);$("unit").textContent=vals[u][0];
+  $("rng").textContent="Range \u00b1"+pc+"%: "+fmt(vals[u][1]*(1-TOL))+" to "+fmt(vals[u][1]*(1+TOL))+" "+vals[u][0];
   const f=$("fill");f.style.width=Math.min(frac,1)*100+"%";f.className=frac>1?"over":"";
   const kN=inch?r.F*.00444822/1:r.F/1000,lbf=inch?r.F:r.F*.224809;
   $("pl").textContent="Preload "+fmt(kN)+" kN ("+fmt(lbf)+" lbf) at "+Math.round(frac*100)+"% of proof load";
@@ -242,8 +372,11 @@ function update(){
   rows.push(["Proof strength",inch?ks(Sp)+" ksi ("+(Sp*.00689476).toFixed(0)+" MPa)"+spNote:Sp.toFixed(0)+" MPa"+spNote]);
   rows.push(["Preload, Fi",fmt(lbf)+" lbf ("+fmt(kN)+" kN)"]);
   rows.push(["Torque coefficient K",r.K.toFixed(3)+(S.fm==="mu"?" (Eq. 23)":"")]);
-  rows.push(["Nominal diameter, d",inch?t.d.toFixed(4)+" in ("+(t.d*25.4).toFixed(2)+" mm)":t.d.toFixed(2)+" mm ("+(t.d/25.4).toFixed(4)+" in)"]);
+  rows.push(["Nominal diameter, d",inch?t.d.toFixed(4)+'" ('+(t.d*25.4).toFixed(2)+" mm)":t.d.toFixed(2)+" mm ("+(t.d/25.4).toFixed(4)+'")']);
   rows.push(["All units",fmt(r.lbft)+" lb-ft, "+fmt(r.lbin)+" lb-in, "+fmt(r.Nm)+" N\u00b7m"]);
+  const all=k=>fmt(r.lbft*k)+" lb-ft, "+fmt(r.lbin*k)+" lb-in, "+fmt(r.Nm*k)+" N\u00b7m";
+  rows.push(["Low torque (\u2212"+pc+"%)",all(1-TOL)]);
+  rows.push(["High torque (+"+pc+"%)",all(1+TOL)]);
   let chk="";
   if(inch&&g.emp&&t.d>=g.emp[2]&&t.d<=g.emp[3]){
     const T=Math.pow(10,g.emp[1]+g.emp[0]*Math.log10(t.d));
@@ -256,22 +389,163 @@ function update(){
   $("det").innerHTML=rows.map(x=>"<dt>"+x[0]+"</dt><dd>"+x[1]+"</dd>").join("");
   if(frac>1)warn.push("Preload is above the proof load, so the bolt may yield. Lower the preload.");
   else if(frac>.9)warn.push("Above 90% of proof load. The Handbook uses 90% only for permanent connections.");
-  if(S.fm==="k"&&((inch&&t.d>1)||(!inch&&t.d>25.4)))warn.push("The Handbook K-values are quoted for 1/4\u20131 in. bolts; check them for larger sizes.");
+  if(S.fm==="k"&&((inch&&t.d>1)||(!inch&&t.d>25.4)))warn.push("The Handbook K-values are quoted for bolts from 1/4 inch to 1 inch; check them for larger sizes.");
   if(S.fm==="mu")warn.push("Eq. 23 assumes 60\u00b0 threads, pitch diameter about 0.92d and bearing diameter about 1.5d.");
   if(g.mat)warn.push("The Handbook K-values are for steel bolts. For this material, check supplier torque data or use the friction (\u03bc) method.");
-  if(/^(a286|ss|A-)/.test(g.id))warn.push("Stainless and A286 threads gall easily: lubricate and re-check K.");
+  if(/^(a286|ss|A-|cres)/.test(g.id))warn.push("Stainless and A286 threads gall easily: lubricate and re-check K.");
   $("warn").textContent=warn.join(" ");
+}
+
+let XRES=null;
+function update(){
+  drawSegs();
+  ["t","x","b"].forEach(k=>{$("c-"+k).hidden=S.tab!==k;$("p-"+k).hidden=S.tab!==k;});
+  updT();updX();updB();
+}
+function updB(){
+  const inch=isIn(),g=curG(),t=threads().find(t=>t.lab===S.size);
+  $("bunits").textContent=inch?"Forces in lbf, moments and torque in lb-in.":"Forces in N, moments and torque in N\u00b7mm.";
+  $("bfiu").textContent=inch?"lbf":"N";
+  const out=(m,a,b)=>{$("bfs").textContent=m;$("bfs").className="mode"+(m!=="\u2014"&&parseFloat(m)<1?" bad":"");$("bl1").textContent=a;$("bl2").textContent=b;$("detb").innerHTML="";$("warnb").textContent="";$("binfo").textContent="";};
+  const num=v=>{v=String(v).trim();if(v==="")return 0;const x=parseFloat(v);return isFinite(x)?x:NaN;};
+  const P=num(S.bP),V1=num(S.bV1),V2=num(S.bV2),M1=num(S.bM1),M2=num(S.bM2),T=num(S.bT);
+  const LF=S.bLF.trim()===""?1:num(S.bLF),phiIn=S.bPhi.trim()!=="",phi=phiIn?num(S.bPhi):1,Fo=S.bFi.trim()===""?null:num(S.bFi);
+  if([P,V1,V2,M1,M2,T,LF,phi].some(x=>isNaN(x))||!(LF>0)||phi<0||phi>1||(Fo!==null&&!(Fo>0))){out("\u2014","Enter valid numbers (load share between 0 and 1).","");return;}
+  const k=inch?1000:1,Su=boltSu(g,t.d,inch)*k,Sy=boltSy(g,t.d,inch)*k,At=area(inch,t.d,t.P);
+  const frac=S.pre==="re"?.75:S.pre==="pe"?.9:(parseFloat(S.pct)||0)/100,ovN=S.ov===""?null:parseFloat(S.ov);
+  const Sp=ovN>0?(inch?ovN*1000:ovN):(inch?g.p(t.d)*1000:.85*g.sy(t.d));
+  const Fi=Fo!==null?Fo:frac*At*Sp;
+  if(!(Fi>0)){out("\u2014","The preload is not valid. Check the Torque tab preload settings.","");return;}
+  const Fmax=Fi*(1+TOL),Fmin=Fi*(1-TOL);
+  const Pe=Math.max(P,0)*LF,V=Math.hypot(V1,V2)*LF,M=Math.hypot(M1,M2)*LF,Tq=Math.abs(T)*LF;
+  const Fb=Fmax+phi*Pe;
+  const base={inch,d:t.d,P:t.P,V,M,T:Tq,plane:S.bpl,Su};
+  const r=boltLoad(Object.assign({F:Fb},base)),rw=boltLoad(Object.assign({F:Fmax+Pe},base));
+  const rel=(1-phi)*Pe;
+  const list=[[Sy/r.vm,"yield, von Mises"],[Su/r.vm,"ultimate, von Mises"],[1/r.R,"tension and shear interaction"]];
+  if(XRES)list.push([XRES.cap/Fb,"thread strip"]);
+  if(phiIn&&rel>0)list.push([Fmin/rel,"joint separation"]);
+  const low=list.reduce((a,b)=>b[0]<a[0]?b:a);
+  const F1=f=>inch?fmt(f)+" lbf ("+fmt(f*.00444822)+" kN)":fmt(f/1000)+" kN ("+fmt(f*.224809)+" lbf)";
+  const sv=v=>inch?ks(v)+" ksi ("+(v*.00689476).toFixed(0)+" MPa)":v.toFixed(0)+" MPa ("+ +(v/6.894757).toFixed(1)+" ksi)";
+  const fs=(v)=>v.toFixed(2)+" (margin "+(v-1).toFixed(2)+")";
+  out(low[0].toFixed(2),"Governs: "+low[1]+".","Von Mises "+sv(r.vm)+"; yield "+sv(Sy)+".");
+  const rows=[
+    ["Preload: low, nominal, high",fmt(inch?Fmin:Fmin/1000)+", "+fmt(inch?Fi:Fi/1000)+", "+fmt(inch?Fmax:Fmax/1000)+(inch?" lbf":" kN")],
+    ["Bolt axial force, high preload",F1(Fb)+(phiIn?"":", all external load to the bolt")],
+    ["Axial stress",sv(r.sa)],["Bending stress",sv(r.sb)],["Shear stress",sv(r.tv)]];
+  if(Tq>0)rows.push(["Torsion stress",sv(r.tt)]);
+  rows.push(["Von Mises stress",sv(r.vm)],["Bolt yield strength",sv(Sy)],["Bolt ultimate strength",sv(Su)],
+    ["Factor of safety, yield",fs(Sy/r.vm)],["Factor of safety, ultimate",fs(Su/r.vm)],
+    ["Interaction: tension ratio, shear ratio",r.Rt.toFixed(2)+", "+r.Rs.toFixed(2)],
+    ["Interaction factor of safety, 1 \u00f7 ratio",fs(1/r.R)],
+    ["Proof load utilization",Math.round(Fb/(Sp*At)*100)+"%"]);
+  if(XRES)rows.push(["Thread strip capacity (Tear-out tab)",F1(XRES.cap)],["Factor of safety, thread strip",fs(XRES.cap/Fb)]);
+  if(phiIn&&rel>0)rows.push(["Joint separation load",F1(Fmin/(1-phi)/LF)],["Factor of safety, separation",fs(Fmin/rel)]);
+  if(phiIn)rows.push(["All load to bolt: von Mises, yield factor of safety",sv(rw.vm)+", "+(Sy/rw.vm).toFixed(2)]);
+  $("detb").innerHTML=rows.map(x=>"<dt>"+x[0]+"</dt><dd>"+x[1]+"</dd>").join("");
+  const w=[];
+  if(Sy/r.vm<1)w.push("The von Mises stress exceeds yield.");
+  if(Fb>Sp*At)w.push("The bolt force exceeds the proof load.");
+  $("warnb").textContent=w.join(" ");
+  $("binfo").textContent=(phiIn?"":"Load share is not entered, so all external tension goes to the bolt and separation is not checked. ")+(XRES?"":"Thread strip is not available for the current Tear-out settings.");
+}
+function updX(){
+  XRES=null;
+  const inch=isIn(),g=curG(),t=threads().find(t=>t.lab===S.size);
+  const num=v=>{const x=parseFloat(v);return isFinite(x)&&x>0?x:null;};
+  const j=JM.find(m=>m.id===S.jm),cust=S.jm==="cu";
+  const insOn=inch&&S.ins!=="none",coil=S.ins==="nas1130";
+  $("l-ju").hidden=!cust;$("juu").textContent=inch?"ksi":"MPa";$("leu").textContent=inch?"inches":"mm";
+  $("l-ins").hidden=!inch;$("l-im").hidden=!insOn||coil;$("l-il").hidden=!insOn||!coil;
+  $("ledef").textContent=insOn?"the insert length":"1 \u00d7 d";
+  $("jinfo").textContent=cust?"":j.n+". Source: "+j.src+".";
+  $("iinfo").textContent=!insOn?"":coil?"NAS1130 helical coil. Hole thread limits are from ASME B18.29.1 (inch series, class 2B), treated as the coil\u2019s outside thread. Wire tensile strength is 150 ksi, the Handbook\u2019s minimum (1035 MPa).":INSN[S.ins]+" key-locking insert. Tap size and installed length are from distributor catalog tables; insert strength is an assumption.";
+  const out=(m,a,b)=>{$("xmode").textContent=m;$("xmode").className="mode"+(m==="FALSE"?" bad":"");$("xl1").textContent=a;$("xl2").textContent=b;$("detx").innerHTML="";$("warnx").textContent="";};
+  const ju=cust?num(S.ju):(inch?j.u:j.u*6.894757);
+  let ins=null;
+  if(insOn){
+    const row=coil?COIL[t.lab]:(KL[S.fam][S.ins]||{})[t.lab];
+    if(!row){$("le").placeholder="";out("\u2014",INSN[S.ins]||"NAS1130","is not offered for "+t.lab+" in the tables used. Choose another size or insert.");return;}
+    if(coil)ins={coil,Li:parseFloat(S.il)*t.d,lim:row,tp:{d:t.d,P:t.P},Su:COILSU*1000,tap:null};
+    else{const tl=tapOf(row[0]);if(!tl){out("\u2014","Thread limits for the "+row[0]+" tap are not available.","");return;}ins={coil,Li:row[1],lim:tl.lim,tp:{d:tl.d,P:tl.P},Su:INSM[S.im]*1000,tap:row[0]};}
+  }
+  $("le").placeholder=inch?(ins?ins.Li:t.d).toFixed(3):t.d.toFixed(2);
+  const Le0=S.le===""?(ins?ins.Li:t.d):num(S.le);
+  if(!ju||!Le0){out("\u2014","Enter valid numbers to see a result.","");return;}
+  if(!t.lim){out("\u2014","The Handbook\u2019s thread limit tables do not list "+t.lab+".","Choose another size to use the strip formulas.");return;}
+  const k=inch?1000:1,Su1=boltSu(g,t.d,inch)*k,Su2=ju*k;
+  const Le=ins?Math.min(Le0,ins.Li):Le0;
+  const r=strip({inch,d:t.d,P:t.P,lim:t.lim,Su1,Su2:ins?ins.Su:Su2,Le});
+  let rB=null,list=[[r.Fe,"Bolt threads"],[r.Fi,ins?"Insert inside threads":"Internal threads"]],Lreq=r.Q,LreqB=0;
+  if(ins){
+    rB=strip({inch,d:ins.tp.d,P:ins.tp.P,lim:ins.lim,Su1:ins.Su,Su2,Le:ins.Li});
+    list.push([rB.Fe,"Insert outside threads"],[rB.Fi,"Parent threads"]);
+    LreqB=ins.Li*r.Fb/Math.min(rB.Fe,rB.Fi);Lreq=Math.max(r.Q,LreqB);
+  }
+  const low=list.reduce((a,b)=>b[0]<a[0]?b:a),cap=low[0];
+  XRES={cap,Fb:r.Fb};
+  const ok=cap>=r.Fb*(1-1e-9);
+  const F2=f=>inch?fmt(f)+" lbf ("+fmt(f*.00444822)+" kN)":fmt(f/1000)+" kN ("+fmt(f*.224809)+" lbf)";
+  const F1=f=>inch?fmt(f)+" lbf":fmt(f/1000)+" kN";
+  const ln=v=>inch?v.toFixed(3)+'"':v.toFixed(2)+" mm";
+  const lw=v=>inch?v.toFixed(3)+" inches":v.toFixed(2)+" mm";
+  const dx=v=>" ("+(v/t.d).toFixed(2)+" \u00d7 d)";
+  const ar=a=>inch?a.toFixed(4)+" in\u00b2 ("+(a*645.16).toFixed(1)+" mm\u00b2)":a.toFixed(1)+" mm\u00b2";
+  const st=v=>inch?ks(v)+" ksi ("+(v*.00689476).toFixed(0)+" MPa)":v.toFixed(0)+" MPa ("+ +(v/6.894757).toFixed(1)+" ksi)";
+  const lim4=l=>l.map(v=>v.toFixed(inch?4:3)+(inch?'"':"")).join(", ")+(inch?"":" mm");
+  out(ok?"TRUE":"FALSE",low[1]+" strip at "+F1(cap)+"; the bolt breaks at "+F1(r.Fb)+".",
+    ins?"Insert length "+lw(ins.Li)+" against "+lw(Lreq)+" needed ("+Math.round(ins.Li/Lreq*100)+"%).":"Engagement "+lw(Le)+" against "+lw(r.Q)+" needed ("+Math.round(Le/r.Q*100)+"%).");
+  const frac=S.pre==="re"?.75:S.pre==="pe"?.9:(num(S.pct)||0)/100,ovN=S.ov===""?null:num(S.ov);
+  const Sp=ovN?(inch?ovN*1000:ovN):(inch?g.p(t.d)*1000:.85*g.sy(t.d)),Fp=frac*r.At*Sp;
+  const rows=[["Bolt tensile strength, Su",st(Su1)],[ins?"Tapped material tensile strength":"Joint tensile strength",st(Su2)]];
+  if(ins)rows.push(["Insert tensile strength",st(ins.Su)]);
+  rows.push(["Nominal diameter, d",inch?t.d.toFixed(4)+'"':t.d.toFixed(2)+" mm"],
+    ["Limits: Ds min, Es min, Kn max, En max",lim4(t.lim)],
+    ["Tensile stress area, At",ar(r.At)],
+    ["Bolt engagement used, Le",ln(Le)+dx(Le)],
+    ["Equal-strength length (Formula 1)",ln(r.Le1)+dx(r.Le1)],
+    ["Strength ratio J (Formula 3)",r.J.toFixed(2)],
+    ["Required length Q (Formula 4)",ln(r.Q)+dx(r.Q)],
+    ["Shear area, bolt thread",ar(r.As)],
+    [ins?"Shear area, insert inside thread":"Shear area, internal thread",ar(r.An)]);
+  if(ins)rows.push(["Insert",ins.coil?"NAS1130 helical coil, "+lw(ins.Li):INSN[S.ins]+", tap "+ins.tap+", "+lw(ins.Li)],
+    ["Insert outside thread limits",lim4(ins.lim)],
+    ["Shear area, insert outside thread",ar(rB.As)],
+    ["Shear area, parent thread",ar(rB.An)],
+    ["Required insert length, outside thread",ln(LreqB)+dx(LreqB)]);
+  rows.push(["Bolt break load, Su \u00d7 At",F2(r.Fb)],["Bolt thread strip load",F2(r.Fe)],[ins?"Insert inside thread strip load":"Internal thread strip load",F2(r.Fi)]);
+  if(ins)rows.push(["Insert outside thread strip load",F2(rB.Fe)],["Parent thread strip load",F2(rB.Fi)]);
+  rows.push(["Tear-out capacity \u00f7 bolt break load",(cap/r.Fb).toFixed(2)+" \u00d7 (TRUE at 1.00 or more)"],
+    ["Target preload (Torque tab)",F2(Fp)],["Strip capacity \u00f7 preload",(cap/Fp).toFixed(2)+" \u00d7"]);
+  $("detx").innerHTML=rows.map(x=>"<dt>"+x[0]+"</dt><dd>"+x[1]+"</dd>").join("");
+  const w=[];
+  if(cap<Fp)w.push("The target preload alone exceeds the stripping capacity, so threads may strip while tightening.");
+  if(ins&&ins.coil)w.push("A helical coil is not a solid thread, so these strip loads are estimates. Check the manufacturer\u2019s pull-out data.");
+  if(ins&&!ins.coil)w.push("Insert dimensions come from catalog tables and insert strength is assumed. Check the current MS specification.");
+  if(ins&&ins.tap==="11/16-11")w.push("The 11/16-11 tap limits are computed from the Handbook formulas because its table does not list this size.");
+  $("warnx").textContent=w.join(" ");
 }
 
 $("size").addEventListener("change",e=>{S.size=e.target.value;S.d=threads().find(t=>t.lab===S.size).d;update();});
 $("grade").addEventListener("change",e=>{S.grade=e.target.value;fillSize();update();});
-$("kopt").innerHTML=KS.map(k=>'<option value="'+k[0]+'">'+k[1]+(k[2]?" \u2013 K = "+k[2].toFixed(2):"")+"</option>").join("");
+$("kopt").innerHTML=KS.map(k=>'<option value="'+k[0]+'">'+k[1]+(k[2]?": K = "+k[2].toFixed(2):"")+"</option>").join("");
 $("kopt").value=S.kopt;
 $("kopt").addEventListener("change",e=>{S.kopt=e.target.value;update();});
-[["pct","pct"],["kc","kc"],["m1","m1"],["m2","m2"],["ov","ov"]].forEach(([id,key])=>{
+[["pct","pct"],["kc","kc"],["m1","m1"],["m2","m2"],["ov","ov"],["ju","ju"],["le","le"],["bP","bP"],["bV1","bV1"],["bV2","bV2"],["bM1","bM1"],["bM2","bM2"],["bT","bT"],["bLF","bLF"],["bPhi","bPhi"],["bFi","bFi"]].forEach(([id,key])=>{
   $(id).value=S[key];
   $(id).addEventListener("input",e=>{S[key]=e.target.value;update();});
 });
+$("jm").innerHTML=JM.map(m=>'<option value="'+m.id+'">'+m.n+'</option>').join("");
+$("jm").value=S.jm;
+$("jm").addEventListener("change",e=>{S.jm=e.target.value;update();});
+$("ins").innerHTML=[["none","No insert"],["nas1130","NAS1130 helical coil"],["ms51830","MS51830 key-locking, thin wall"],["ms51831","MS51831 key-locking, standard wall"],["ms51832","MS51832 key-locking, extra-thick wall"]].map(o=>'<option value="'+o[0]+'">'+o[1]+'</option>').join("");
+$("im").innerHTML=[["al","Alloy steel, cadmium plated (100 ksi)"],["ss","18-8 stainless (85 ksi)"],["a286","A286 stainless (130 ksi)"]].map(o=>'<option value="'+o[0]+'">'+o[1]+'</option>').join("");
+$("il").innerHTML=[1,1.5,2,2.5,3].map(v=>'<option value="'+v+'">'+v+' \u00d7 d</option>').join("");
+$("ins").value=S.ins;$("im").value=S.im;$("il").value=S.il;
+[["ins","ins"],["im","im"],["il","il"]].forEach(([id,key])=>$(id).addEventListener("change",e=>{S[key]=e.target.value;update();}));
+$("bpl").value=S.bpl;
+$("bpl").addEventListener("change",e=>{S.bpl=e.target.value;update();});
 fillGrade();fillSize();update();
 </script>
 </body>
